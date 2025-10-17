@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Euclid AI Helper</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            background-color: #111; /* Darker bg for context */
+        }
+        .animate-spin-slow {
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        /* New styles for the glasses simulation */
+        #glasses-container {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+        #glasses-frame {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 1200px; /* Max width for large screens */
+            max-height: 800px;
+            background: #000;
+            border-radius: 2rem;
+            border: 8px solid #222;
+            box-shadow: 0 0 40px rgba(0, 0, 0, 0.5), inset 0 0 15px rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden; /* This is crucial */
+        }
+        .recording-indicator {
+            position: absolute;
+            top: 28px;
+            right: 28px;
+            width: 12px;
+            height: 12px;
+            background-color: #ff3b30;
+            border-radius: 50%;
+            box-shadow: 0 0 10px #ff3b30, 0 0 20px #ff3b30;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.3; }
+            100% { opacity: 1; }
+        }
+
+    </style>
+</head>
+<body class="bg-black text-white h-screen flex flex-col">
+
+    <div id="glasses-container">
+        <div id="glasses-frame">
+            <div class="recording-indicator"></div>
+            <div class="relative flex-grow w-full h-full">
+                <video id="video" class="absolute inset-0 w-full h-full object-cover" autoplay playsinline></video>
+                <div id="video-off-overlay" class="absolute inset-0 w-full h-full bg-black hidden items-center justify-center">
+                    <p class="text-xl text-gray-400">Video is Off</p>
+                </div>
+
+                <header class="absolute top-0 left-0 right-0 p-4 bg-gradient-to-b from-black/50 to-transparent">
+                    <h1 class="text-2xl font-bold text-center">Euclid</h1>
+                    <p id="instruction" class="text-center text-gray-300 mt-1">Say "Hey Euclid, can you help me?"</p>
+                </header>
+
+                <div id="response-container" class="absolute top-4 right-4 w-80 max-w-[90vw] bg-black/50 backdrop-blur-md rounded-lg p-4 border border-white/10 shadow-lg transform translate-x-[150%] transition-transform duration-500 ease-in-out">
+                    <div id="response-content" class="text-sm">
+                        </div>
+                </div>
+
+                <div id="flash" class="absolute inset-0 bg-white opacity-0 pointer-events-none"></div>
+            </div>
+
+            <footer class="bg-black/50 p-3 flex justify-center items-center gap-6 border-t border-white/10">
+                <button id="video-toggle" title="Toggle Video" class="text-white hover:text-blue-400 transition-colors">
+                    <svg id="video-on-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.6 11.6L22 7v10l-6.4-4.6Z"/><path d="M2 5h11a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/></svg>
+                    <svg id="video-off-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="hidden"><path d="M15.6 11.6L22 7v10l-6.4-4.6Z"/><path d="m2 2 20 20"/><path d="M12 18H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h.5"/><path d="M15 15.5V13a2 2 0 0 0-2-2H7.5"/></svg>
+                </button>
+                <div id="status" class="text-sm font-medium text-gray-300 flex items-center gap-2">
+                    <div id="mic-active-dot" class="w-2 h-2 bg-green-500 rounded-full"></div>
+                    <span id="status-text">Listening...</span>
+                </div>
+                <button id="mute-toggle" title="Toggle Mic" class="text-white hover:text-blue-400 transition-colors">
+                    <svg id="mic-on-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                    <svg id="mic-off-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="hidden"><path d="m12 2-1.1 1.1a5 5 0 0 0-4.1 7.1L2 15"/><path d="M15.1 3.9a5 5 0 0 1-1.1 7.1L12 13"/><path d="M22 10v2a7 7 0 0 1-12.2 5.9"/><line x1="12" x2="12" y1="19" y2="22"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+                </button>
+            </footer>
+        </div>
+    </div>
+
+
+    <script>
+        const video = document.getElementById('video');
+        const flash = document.getElementById('flash');
+        const responseContainer = document.getElementById('response-container');
+        const responseContent = document.getElementById('response-content');
+        const instruction = document.getElementById('instruction');
+        const statusText = document.getElementById('status-text');
+        const micActiveDot = document.getElementById('mic-active-dot');
+
+        // Mute and Video Toggle Elements
+        const muteToggle = document.getElementById('mute-toggle');
+        const micOnIcon = document.getElementById('mic-on-icon');
+        const micOffIcon = document.getElementById('mic-off-icon');
+        const videoToggle = document.getElementById('video-toggle');
+        const videoOnIcon = document.getElementById('video-on-icon');
+        const videoOffIcon = document.getElementById('video-off-icon');
+        const videoOffOverlay = document.getElementById('video-off-overlay');
+
+        let isMuted = false;
+        let isVideoOff = false;
+        let stream; // To hold the camera stream
+        let responseTimer; // To hold the auto-dismiss timer
+
+        // Speech Recognition Setup
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition;
+        
+        function setupRecognition() {
+            if (!SpeechRecognition) {
+                instruction.textContent = 'Speech recognition not supported in this browser.';
+                return null;
+            }
+            const rec = new SpeechRecognition();
+            rec.continuous = true;
+            rec.interimResults = false;
+            rec.lang = 'en-US';
+            
+            rec.onresult = (event) => {
+                const transcript = event.results[event.results.length - 1][0].transcript.trim().toLowerCase();
+                console.log('Heard:', transcript);
+                // --- FIX: Removed the comma for more reliable triggering ---
+                if (transcript.includes('hey euclid can you help me')) {
+                    handleTrigger();
+                }
+                if (transcript.includes('Please help me')) {
+                    handleTrigger();
+                }
+                if (transcript.includes('help')) {
+                    handleTrigger();
+                }
+                if (transcript.includes('next')) {
+                    handleTrigger();
+                }
+                if (transcript.includes('what do i do next')) {
+                    handleTrigger();
+                }
+                if (transcript.includes('whats next')) {
+                    handleTrigger();
+                }
+                if (transcript.includes('go on')) {
+                    handleTrigger();
+                }
+                if (transcript.includes('keep going')) {
+                    handleTrigger();
+                }
+                if (transcript.includes('help')) {
+                    handleTrigger();
+                }
+            };
+            
+            rec.onerror = (event) => {
+                if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                    console.error('Speech recognition error:', event.error);
+                }
+            };
+
+            rec.onend = () => {
+                // Restart recognition if it's not supposed to be off
+                if (!isMuted && !isVideoOff) {
+                    try {
+                        recognition.start();
+                    } catch (e) {
+                        // This can happen if start() is called too quickly after stopping
+                    }
+                }
+            };
+            return rec;
+        }
+
+        recognition = setupRecognition();
+
+        // Start Camera and Recognition
+        async function startCamera() {
+            try {
+                if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    video.srcObject = stream;
+                    video.style.display = 'block';
+                    videoOffOverlay.classList.add('hidden');
+                    isVideoOff = false;
+                    updateVideoIcons();
+                    startRecognition();
+                }
+            } catch (err) {
+                console.error("Error accessing camera:", err);
+                instruction.textContent = 'Could not access the camera.';
+            }
+        }
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+            video.srcObject = null;
+            video.style.display = 'none';
+            videoOffOverlay.classList.remove('hidden');
+            isVideoOff = true;
+            updateVideoIcons();
+            stopRecognition(); // Also stop listening when video is off
+        }
+
+        function startRecognition() {
+            if (recognition && !isMuted && !isVideoOff) {
+                try {
+                    recognition.start();
+                    updateStatus(true);
+                } catch(e) {
+                    console.warn("Recognition already started.");
+                }
+            }
+        }
+
+        function stopRecognition() {
+            if (recognition) {
+                recognition.stop();
+                updateStatus(false);
+            }
+        }
+        
+        async function handleTrigger() {
+            console.log('Trigger word detected!');
+            
+            // Clear any previous auto-dismiss timer
+            if (responseTimer) {
+                clearTimeout(responseTimer);
+            }
+
+            // 1. Show flash effect
+            flash.style.opacity = '0.7';
+            setTimeout(() => { flash.style.opacity = '0'; }, 150);
+            
+            // 2. Capture a frame
+            const canvas = document.createElement('canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageDataUrl = canvas.toDataURL('image/jpeg');
+
+            // 3. Show "thinking" state in the side panel
+            responseContainer.classList.remove('translate-x-[150%]');
+            responseContent.innerHTML = `
+                <div class="flex items-center space-x-2">
+                    <svg class="animate-spin-slow h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <span>Euclid is thinking...</span>
+                </div>`;
+
+            try {
+                // --- THIS IS THE CONNECTION TO THE BACKEND ---
+                // It sends the captured image to your python script.
+                // Make sure app.py is running on localhost port 5001.
+                const response = await fetch('http://localhost:5001/analyze-image', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: imageDataUrl })
+                });
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || `HTTP error! status: ${response.status}`);
+                }
+
+                const data = await response.json();
+                
+                // Display the actual response from the backend
+                responseContent.innerHTML = `<p class="font-semibold mb-2">Analysis Result:</p><p>${data.response.replace(/\n/g, '<br>')}</p>`;
+
+            } catch (error) {
+                console.error('Error fetching analysis:', error);
+                responseContent.innerHTML = `<p class="text-red-400">Error: Could not get a response from Euclid. <br><br>${error.message}</p>`;
+            } finally {
+                // Set a timer to automatically dismiss the response card
+                responseTimer = setTimeout(() => {
+                    responseContainer.classList.add('translate-x-[150%]');
+                }, 20000); // 20000 milliseconds = 20 seconds
+            }
+        }
+        
+        function updateStatus(isListening) {
+            if(isListening && !isMuted && !isVideoOff) {
+                statusText.textContent = "Listening...";
+                micActiveDot.classList.remove('bg-red-500');
+                micActiveDot.classList.add('bg-green-500');
+            } else if (isVideoOff) {
+                statusText.textContent = "Video Off";
+                micActiveDot.classList.remove('bg-green-500');
+                micActiveDot.classList.add('bg-red-500');
+            } else if (isMuted) {
+                statusText.textContent = "Muted";
+                micActiveDot.classList.remove('bg-green-500');
+                micActiveDot.classList.add('bg-red-500');
+            }
+        }
+
+        function updateMuteIcons() {
+            micOnIcon.classList.toggle('hidden', isMuted);
+            micOffIcon.classList.toggle('hidden', !isMuted);
+        }
+
+        function updateVideoIcons() {
+            videoOnIcon.classList.toggle('hidden', isVideoOff);
+            videoOffIcon.classList.toggle('hidden', !isVideoOff);
+        }
+
+        // Event Listeners
+        muteToggle.addEventListener('click', () => {
+            isMuted = !isMuted;
+            updateMuteIcons();
+            if (isMuted) {
+                stopRecognition();
+            } else {
+                startRecognition();
+            }
+        });
+
+        videoToggle.addEventListener('click', () => {
+            if (isVideoOff) {
+                startCamera(); // This also restarts recognition
+            } else {
+                stopCamera();
+            }
+        });
+
+        responseContainer.addEventListener('click', () => {
+            // Clear the timer if the user dismisses it manually
+            if (responseTimer) {
+                clearTimeout(responseTimer);
+            }
+            responseContainer.classList.add('translate-x-[150%]');
+        });
+
+
+        // Initial Start
+        startCamera();
+    </script>
+</body>
+</html>
+```eof
